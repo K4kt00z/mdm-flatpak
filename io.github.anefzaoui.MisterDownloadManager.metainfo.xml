@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.anefzaoui.MisterDownloadManager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Mister Download Manager</name>
+  <summary>Fast downloads with several connections at once</summary>
+  <developer id="io.github.anefzaoui">
+    <name>Ahmed Nefzaoui</name>
+  </developer>
+  <description>
+    <p>
+      Mister Download Manager (MDM) is a free and open source download manager written from
+      scratch in Rust. It speeds up downloads by using several connections at once, resumes
+      interrupted downloads, catches downloads from the browser, and downloads videos and torrents.
+    </p>
+    <ul>
+      <li>Segmented downloads with resume</li>
+      <li>Video downloads (through yt-dlp) and torrents</li>
+      <li>Browser integration through an extension for Chromium-based browsers and Firefox</li>
+      <li>Queues, scheduling and speed limits</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.anefzaoui.MisterDownloadManager.desktop</launchable>
+  <url type="homepage">https://misterdownloadmanager.com/</url>
+  <url type="bugtracker">https://github.com/anefzaoui/misterdownloadmanager/issues</url>
+  <url type="vcs-browser">https://github.com/anefzaoui/misterdownloadmanager</url>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Network</category>
+    <category>FileTransfer</category>
+  </categories>
+  <provides>
+    <binary>misterdownloadmanager</binary>
+  </provides>
+  <releases>
+    <release version="0.5.2" date="2026-11-09">
+      <url type="details">https://github.com/anefzaoui/misterdownloadmanager/releases/tag/v0.5.2</url>
+      <description>
+        <p>A fixes release: YouTube and video downloads, crashes and freezes, downloads on slow
+        disks, plus far more file types taken from the browser and new torrent columns.</p>
+      </description>
+    </release>
+  </releases>
+</component>
