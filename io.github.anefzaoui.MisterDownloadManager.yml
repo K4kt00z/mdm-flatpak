@@ -1,17 +1,21 @@
 # Flatpak manifest for Mister Download Manager (https://github.com/anefzaoui/misterdownloadmanager).
 #
-# This repackages the official prebuilt Linux release (the .tar.gz upstream builds on GitHub
-# Actions), pinned by the SHA-256 that upstream publishes in SHA256SUMS.txt. Upstream ships Linux
-# binaries for x86_64 only as of 0.5.2.
+# Built from source at the v0.5.2 tag. The crates come from cargo-sources.json, generated from
+# upstream's Cargo.lock with flatpak-cargo-generator (see README), so the build runs offline.
 #
 # Build and install locally:
 #   flatpak-builder --user --install --force-clean --install-deps-from=flathub build-dir \
 #     io.github.anefzaoui.MisterDownloadManager.yml
 id: io.github.anefzaoui.MisterDownloadManager
 runtime: org.gnome.Platform
-# GNOME rather than the plain freedesktop runtime: the file dialogs (rfd) load GTK 3 at run time.
+# GNOME rather than the plain freedesktop runtime: the file dialogs (rfd) load GTK 3 at run time,
+# and MDM merges video and audio with the runtime's ffmpeg.
 runtime-version: '51'
 sdk: org.gnome.Sdk
+sdk-extensions:
+  # Upstream needs Rust 1.98 or newer; llvm for bindgen (rquickjs).
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm22
 command: misterdownloadmanager
 
 finish-args:
@@ -26,8 +30,7 @@ finish-args:
   # Sounds when a download finishes (paplay/aplay).
   - --socket=pulseaudio
   # Downloads go to ~/Downloads by default. Other folders chosen in the app's file dialog are
-  # reached through the document portal; grant more with Flatseal or
-  # `flatpak override --user --filesystem=<dir> io.github.anefzaoui.MisterDownloadManager`.
+  # reached through the document portal; grant more with Flatseal or `flatpak override`.
   - --filesystem=xdg-download
   # Desktop notifications and the tray icon (StatusNotifierItem through ksni).
   - --talk-name=org.freedesktop.Notifications
@@ -35,40 +38,53 @@ finish-args:
   # Keeps the system awake while downloads run.
   - --talk-name=org.freedesktop.ScreenSaver
   - --talk-name=org.gnome.SessionManager
+  # Browser integration: MDM writes its native messaging host manifest into these folders only
+  # (not the browsers' profiles). The manifest names a launcher in MDM's data folder that runs
+  # the helper with `flatpak run` (patches/0001-flatpak-browser-integration.patch).
+  - --filesystem=~/.mozilla/native-messaging-hosts:create
+  - --filesystem=~/.librewolf/native-messaging-hosts:create
+  - --filesystem=xdg-config/google-chrome/NativeMessagingHosts:create
+  - --filesystem=xdg-config/chromium/NativeMessagingHosts:create
+  - --filesystem=xdg-config/microsoft-edge/NativeMessagingHosts:create
+  - --filesystem=xdg-config/BraveSoftware/Brave-Browser/NativeMessagingHosts:create
+  - --filesystem=xdg-config/vivaldi/NativeMessagingHosts:create
+  # MDM's "Update now" replaces its own programs when no package manager owns them. A `pacman`
+  # stand-in, first on PATH, says Flatpak owns them, so MDM leaves updates to Flatpak.
+  - --env=PATH=/app/libexec/misterdownloadmanager:/app/bin:/usr/bin
 
 modules:
   - name: misterdownloadmanager
     buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm22/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
+      env:
+        CARGO_HOME: /run/build/misterdownloadmanager/cargo
+        CARGO_NET_OFFLINE: 'true'
+        LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
     build-commands:
-      # The programs, out of /app/bin: /app/bin/misterdownloadmanager is the launcher below.
-      - install -Dm755 -t /app/lib/misterdownloadmanager misterdownloadmanager
-          misterdownloadmanager-cli misterdownloadmanager-mcp misterdownloadmanager-nmhost
-      - install -Dm755 misterdownloadmanager.sh /app/bin/misterdownloadmanager
-      - ln -s ../lib/misterdownloadmanager/misterdownloadmanager-cli /app/bin/misterdownloadmanager-cli
-      - ln -s ../lib/misterdownloadmanager/misterdownloadmanager-mcp /app/bin/misterdownloadmanager-mcp
-      - ln -s ../lib/misterdownloadmanager/misterdownloadmanager-nmhost /app/bin/misterdownloadmanager-nmhost
+      # As upstream's tools/installer/build-linux.sh, with the build folders' paths remapped.
+      - CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=cargo"$'\x1f'"--remap-path-prefix=$PWD=mdm"
+        cargo --offline build --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+      - install -Dm755 -t /app/bin target/release/misterdownloadmanager target/release/misterdownloadmanager-cli
+        target/release/misterdownloadmanager-mcp target/release/misterdownloadmanager-nmhost
       - install -Dm755 pacman-shim.sh /app/libexec/misterdownloadmanager/pacman
-      # Browser extensions, for loading by hand (see README).
-      - mkdir -p /app/share/misterdownloadmanager
-      - cp -r extension-chromium mdm-firefox.xpi /app/share/misterdownloadmanager/
       - install -Dm644 -t /app/share/doc/misterdownloadmanager LICENSE ATTRIBUTION.md
-      # Desktop integration.
       - install -Dm644 ${FLATPAK_ID}.desktop /app/share/applications/${FLATPAK_ID}.desktop
       - install -Dm644 ${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
       - for s in 64 128 256 512; do install -Dm644 icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/${FLATPAK_ID}.png;
         done
     sources:
-      - type: archive
-        url: https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/MisterDownloadManager-0.5.2-linux-x86_64.tar.gz
-        sha256: 3327ebd6b5565186c3e1286bbfdc85ffc95fa681cc2a57a51b0bc07ff42a009f
-        only-arches: [x86_64]
+      - type: git
+        url: https://github.com/anefzaoui/misterdownloadmanager.git
+        tag: v0.5.2
+        commit: 605a0c74e50361afe77bf1721d7172636bd5c57e
         x-checker-data:
-          type: json
-          url: https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/latest
-          version-query: .tag_name | sub("^v"; "")
-          url-query: .assets[] | select(.name | test("-linux-x86_64\\.tar\\.gz$")) | .browser_download_url
-      - type: file
-        path: misterdownloadmanager.sh
+          type: git
+          tag-pattern: ^v([\d.]+)$
+      - type: patch
+        path: patches/0001-flatpak-browser-integration.patch
+      - cargo-sources.json
       - type: file
         path: pacman-shim.sh
       - type: file

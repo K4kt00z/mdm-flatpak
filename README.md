@@ -10,12 +10,23 @@ Flatpak packaging for [Mister Download Manager](https://github.com/anefzaoui/mis
 
 ## How it is built
 
-The manifest repackages upstream's official Linux release tarball
-(`MisterDownloadManager-0.5.2-linux-x86_64.tar.gz`). The tarball is built by upstream's GitHub
-Actions and pinned here by the SHA-256 that upstream publishes in `SHA256SUMS.txt`. Nothing is
-compiled. The `x-checker-data` block lets
-[flatpak-external-data-checker](https://github.com/flathub-infra/flatpak-external-data-checker)
-propose updates when upstream tags a new release.
+There are two manifests:
+
+| Manifest | What it does | Browser integration |
+|---|---|---|
+| `io.github.anefzaoui.MisterDownloadManager.yml` | **From source** at the `v0.5.2` tag, offline, with Rust 1.98 from `org.freedesktop.Sdk.Extension.rust-stable//26.08` | Yes |
+| `io.github.anefzaoui.MisterDownloadManager.binary.yml` | Repackages upstream's official x86_64 release tarball, pinned by the SHA-256 in upstream's `SHA256SUMS.txt`. Builds in a minute. | No |
+
+The source build's crates are listed in `cargo-sources.json`, which is generated from upstream's
+`Cargo.lock`. Regenerate it on every version bump, using
+[flatpak-cargo-generator](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo):
+
+```bash
+python3 flatpak-cargo-generator.py path/to/misterdownloadmanager/Cargo.lock -o cargo-sources.json
+```
+
+Both manifests carry `x-checker-data` for
+[flatpak-external-data-checker](https://github.com/flathub-infra/flatpak-external-data-checker).
 
 ## Build and install
 
@@ -26,6 +37,9 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 ```bash
 flatpak-builder --user --install --force-clean --install-deps-from=flathub build-dir io.github.anefzaoui.MisterDownloadManager.yml
 ```
+
+The first source build compiles about 1,000 crates and takes a while. Use the `.binary.yml`
+manifest for a quick build without browser integration.
 
 ```bash
 flatpak run io.github.anefzaoui.MisterDownloadManager
@@ -65,33 +79,77 @@ document portal. To grant a folder permanently, use Flatseal or run:
 flatpak override --user --filesystem=~/Videos io.github.anefzaoui.MisterDownloadManager
 ```
 
+## Browser integration
+
+The MDM extension, from the Chrome Web Store or addons.mozilla.org, talks to MDM through a
+native messaging host, `misterdownloadmanager-nmhost`. Browsers start that program themselves,
+outside any sandbox, so three things are needed. The patch `patches/0001-flatpak-browser-integration.patch`
+handles the first two, and the manifest's permissions handle the third.
+
+1. **A program the browser can run.** `/app/bin/...` only exists inside the sandbox. In a
+   Flatpak, the helper writes a launcher script to
+   `~/.var/app/io.github.anefzaoui.MisterDownloadManager/data/misterdownloadmanager/browser-host/misterdownloadmanager-nmhost`,
+   which has the same path inside and outside the sandbox. The script runs
+   `flatpak run --command=misterdownloadmanager-nmhost io.github.anefzaoui.MisterDownloadManager`,
+   and the browser's host manifest names it.
+2. **The host's config folder.** Inside the sandbox, `XDG_CONFIG_HOME` is the app's own folder,
+   so manifests for Chromium-based browsers are written to the host's `~/.config` instead
+   (`HOST_XDG_CONFIG_HOME` when set).
+3. **Write access to just the manifest folders**, not the browser profiles:
+
+   | Browser | Folder |
+   |---|---|
+   | Firefox, Zen, Floorp, Waterfox | `~/.mozilla/native-messaging-hosts` |
+   | LibreWolf | `~/.librewolf/native-messaging-hosts` |
+   | Chrome | `~/.config/google-chrome/NativeMessagingHosts` |
+   | Chromium | `~/.config/chromium/NativeMessagingHosts` |
+   | Edge | `~/.config/microsoft-edge/NativeMessagingHosts` |
+   | Brave | `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts` |
+   | Vivaldi | `~/.config/vivaldi/NativeMessagingHosts` |
+
+   Flatpak creates these folders on first run, whether or not the browser is installed. For
+   another browser (Opera, a beta channel), grant its folder and restart MDM:
+
+   ```bash
+   flatpak override --user --filesystem=xdg-config/google-chrome-beta/NativeMessagingHosts:create io.github.anefzaoui.MisterDownloadManager
+   ```
+
+The helper inside its sandbox reads MDM's `ipc.json` (port and token) from the shared data folder.
+It then reaches the running app over `127.0.0.1`, since both share the network. If MDM isn't
+running, the helper starts it.
+
+**Not supported:** browsers installed as a Flatpak or Snap. Their sandbox can't start
+`flatpak run`. Upstream doesn't support those either.
+
 ## Notes and known limitations
 
 - **Self-update is handed to Flatpak.** MDM's "Update now" replaces its own files when it thinks
-  it came from the plain `.tar.gz`. In a Flatpak `/app` is read-only, so the launcher
-  (`misterdownloadmanager.sh`) puts a tiny `pacman` stand-in (`pacman-shim.sh`) first on `PATH`.
+  it came from the plain `.tar.gz`. In a Flatpak `/app` is read-only, so the manifest puts a tiny
+  `pacman` stand-in (`pacman-shim.sh`) first on `PATH`.
   The stand-in answers "owned by a package manager" for MDM's own programs only, and MDM then
   leaves updates to the system, as it does for `.deb` and `.rpm` installs. Update with
   `flatpak update`.
-- **Browser integration is not wired up.** The extension talks to MDM through a native messaging
-  host (`misterdownloadmanager-nmhost`). A sandboxed app can't register that host in the browser's
-  real config folders, and the browser couldn't run `/app/...` paths anyway. The extensions are
-  shipped in `/app/share/misterdownloadmanager/` for reference. Upstream says Flatpak browsers
-  aren't supported either.
-- **Not built from source.** A from-source build is possible: Rust 1.98 from
-  `org.freedesktop.Sdk.Extension.rust-stable//26.08`, `llvm22` for bindgen, and a
-  `cargo-sources.json` generated from upstream's `Cargo.lock` with
-  [flatpak-cargo-generator](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo).
-  That would be needed before submitting to Flathub.
+- **The patch is meant to go upstream.** It is about 70 lines, does nothing outside a Flatpak
+  (`FLATPAK_ID` plus `/.flatpak-info`), and is gated to Linux. Once upstream carries it, drop the
+  `patch` source.
 
 ## Tested
 
-Built with flatpak-builder 1.4.2 against GNOME 51 on Ubuntu 24.04, then:
+Built with flatpak-builder 1.4.2 against GNOME 51 on Ubuntu 24.04. Both manifests build. The
+source build was tested installed:
 
 - `desktop-file-validate` and `appstreamcli validate` pass.
 - `misterdownloadmanager-cli get` downloaded a 48 MB file into `~/Downloads` on the host, and its
   SHA-256 checked out.
 - The GUI starts under Xvfb with no errors (screenshot without a window manager:
   [docs/screenshot-xvfb.png](docs/screenshot-xvfb.png)).
-- The `pacman` stand-in says yes for `/app/lib/misterdownloadmanager/misterdownloadmanager` and no
-  for anything else.
+- **Browser integration, end to end.** A script played the browser: it read the host manifest,
+  ran the program it names from outside the sandbox, and exchanged native messaging frames.
+  - On start, MDM wrote manifests to the host's `~/.config/google-chrome/NativeMessagingHosts`
+    and `~/.mozilla/native-messaging-hosts`, naming the launcher in its data folder.
+  - Chrome-style call: `hello` got MDM's capture rules, and a download request got `{"ok":true}`,
+    with MDM's Download File Info dialog opening for that URL.
+  - Firefox-style call with MDM closed: the helper started MDM and delivered the download.
+- The `pacman` stand-in says yes for `/app/bin/misterdownloadmanager` and no for anything else.
+
+Not tested: a real Chrome or Firefox with the store extension installed.
