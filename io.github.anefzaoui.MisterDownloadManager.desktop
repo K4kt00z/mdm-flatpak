@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mister Download Manager
+GenericName=Download Manager
+Comment=Fast downloads with several connections, resume, video and torrent support
+Exec=misterdownloadmanager %U
+Icon=io.github.anefzaoui.MisterDownloadManager
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=misterdownloadmanager
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+Keywords=mdm;idm;download manager;torrent;video;

@@ -1,0 +1,76 @@
+# Flatpak manifest for Mister Download Manager (https://github.com/anefzaoui/misterdownloadmanager).
+#
+# This repackages the official prebuilt Linux release (the .tar.gz upstream builds on GitHub
+# Actions), pinned by the SHA-256 that upstream publishes in SHA256SUMS.txt. Upstream ships Linux
+# binaries for x86_64 only as of 0.5.2.
+#
+# A quick alternative to the from-source manifest (io.github.anefzaoui.MisterDownloadManager.yml):
+# nothing is compiled, but browser integration needs the source build's patch and is left out.
+#
+# Build and install locally:
+#   flatpak-builder --user --install --force-clean --install-deps-from=flathub build-dir \
+#     io.github.anefzaoui.MisterDownloadManager.binary.yml
+id: io.github.anefzaoui.MisterDownloadManager
+runtime: org.gnome.Platform
+# GNOME rather than the plain freedesktop runtime: the file dialogs (rfd) load GTK 3 at run time.
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: misterdownloadmanager
+
+finish-args:
+  # Downloading is the whole point.
+  - --share=network
+  - --share=ipc
+  # The window is winit/egui on OpenGL. Upstream runs it through XWayland by default in a Wayland
+  # session, so X11 is a regular socket here (not fallback-x11) and Wayland is offered as well.
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  # Sounds when a download finishes (paplay/aplay).
+  - --socket=pulseaudio
+  # Downloads go to ~/Downloads by default. Other folders chosen in the app's file dialog are
+  # reached through the document portal; grant more with Flatseal or
+  # `flatpak override --user --filesystem=<dir> io.github.anefzaoui.MisterDownloadManager`.
+  - --filesystem=xdg-download
+  # Desktop notifications and the tray icon (StatusNotifierItem through ksni).
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Keeps the system awake while downloads run.
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.gnome.SessionManager
+  # MDM's "Update now" replaces its own programs when no package manager owns them. A `pacman`
+  # stand-in, first on PATH, says Flatpak owns them, so MDM leaves updates to Flatpak.
+  - --env=PATH=/app/libexec/misterdownloadmanager:/app/bin:/usr/bin
+
+modules:
+  - name: misterdownloadmanager
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 -t /app/bin misterdownloadmanager misterdownloadmanager-cli misterdownloadmanager-mcp
+        misterdownloadmanager-nmhost
+      - install -Dm755 pacman-shim.sh /app/libexec/misterdownloadmanager/pacman
+      - install -Dm644 -t /app/share/doc/misterdownloadmanager LICENSE ATTRIBUTION.md
+      # Desktop integration.
+      - install -Dm644 ${FLATPAK_ID}.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 ${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - for s in 64 128 256 512; do install -Dm644 icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/${FLATPAK_ID}.png;
+        done
+    sources:
+      - type: archive
+        url: https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.5.2/MisterDownloadManager-0.5.2-linux-x86_64.tar.gz
+        sha256: 3327ebd6b5565186c3e1286bbfdc85ffc95fa681cc2a57a51b0bc07ff42a009f
+        only-arches: [x86_64]
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/anefzaoui/misterdownloadmanager/releases/latest
+          version-query: .tag_name | sub("^v"; "")
+          url-query: .assets[] | select(.name | test("-linux-x86_64\\.tar\\.gz$")) | .browser_download_url
+      - type: file
+        path: pacman-shim.sh
+      - type: file
+        path: io.github.anefzaoui.MisterDownloadManager.desktop
+      - type: file
+        path: io.github.anefzaoui.MisterDownloadManager.metainfo.xml
+      - type: dir
+        path: icons
+        dest: icons
