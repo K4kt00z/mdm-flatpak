@@ -153,3 +153,19 @@ source build was tested installed:
 - The `pacman` stand-in says yes for `/app/bin/misterdownloadmanager` and no for anything else.
 
 Not tested: a real Chrome or Firefox with the store extension installed.
+
+## License
+
+The packaging in this repository (the Flatpak manifests, `pacman-shim.sh`, the `.desktop` file
+and the generated `cargo-sources.json`) is licensed under the
+[GNU Affero General Public License v3.0](LICENSE).
+
+Some files keep their own licence:
+
+- `patches/0001-flatpak-browser-integration.patch` changes Mister Download Manager's code, so it
+  is under MDM's licence, GPL-3.0-or-later, and can be taken upstream as is.
+- The metainfo file's metadata is CC0-1.0, as Flathub requires.
+- The icons are Mister Download Manager's, under its licence.
+
+Mister Download Manager itself is GPL-3.0-or-later; see its
+[repository](https://github.com/anefzaoui/misterdownloadmanager).
