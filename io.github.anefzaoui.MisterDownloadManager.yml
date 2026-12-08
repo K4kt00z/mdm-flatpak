@@ -32,6 +32,11 @@ finish-args:
   # Downloads go to ~/Downloads by default. Other folders chosen in the app's file dialog are
   # reached through the document portal; grant more with Flatseal or `flatpak override`.
   - --filesystem=xdg-download
+  # Fallback for when the desktop sets no Downloads folder (XDG_DOWNLOAD_DIR unset or $HOME, as
+  # on many minimal and window-manager setups). Flatpak then shares nothing for xdg-download, MDM
+  # falls back to ~/Downloads, and files written there land in the sandbox's tmpfs and vanish
+  # when the app quits. When xdg-download is ~/Downloads, this grants nothing more.
+  - --filesystem=~/Downloads:create
   # Desktop notifications and the tray icon (StatusNotifierItem through ksni).
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher

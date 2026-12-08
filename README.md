@@ -69,6 +69,7 @@ flatpak build-bundle repo mdm.flatpak io.github.anefzaoui.MisterDownloadManager 
 | `--socket=x11`, `--socket=wayland`, `--device=dri`, `--share=ipc` | The OpenGL window. Upstream uses XWayland by default, so X11 is a full socket. |
 | `--socket=pulseaudio` | Sound when a download finishes |
 | `--filesystem=xdg-download` | The default save folder, `~/Downloads` |
+| `--filesystem=~/Downloads:create` | Fallback for desktops that set no Downloads folder. There Flatpak shares nothing for `xdg-download` and MDM still saves to `~/Downloads`, so without this its files would land in the sandbox's temporary filesystem and disappear when it quits. |
 | `org.freedesktop.Notifications`, `org.kde.StatusNotifierWatcher` | Notifications and the tray icon |
 | `org.freedesktop.ScreenSaver`, `org.gnome.SessionManager` | Keeping the system awake while downloads run |
 
